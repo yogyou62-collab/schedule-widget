@@ -1,17 +1,280 @@
+<!DOCTYPE html>
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Расписание уроков</title>
     <style>
-        body { font-family: sans-serif; padding: 20px; text-align: center; background: #f0f2f5; }
-        .card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); display: inline-block; }
+        :root {
+            --bg-color: #f8f9fa;
+            --card-bg: #ffffff;
+            --text-main: #212529;
+            --text-sec: #6c757d;
+            --accent: #4a90e2;
+            --accent-light: #e8f1f5;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            margin: 0;
+            padding: 16px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .widget {
+            background: var(--card-bg);
+            border-radius: 20px;
+            padding: 24px;
+            width: 100%;
+            max-width: 400px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+            box-sizing: border-box;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        h1 {
+            font-size: 1.5rem;
+            margin: 0;
+            font-weight: 700;
+        }
+
+        .btn-edit {
+            background: var(--accent-light);
+            color: var(--accent);
+            border: none;
+            padding: 8px 14px;
+            border-radius: 12px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .status-card {
+            background: var(--accent);
+            color: white;
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .status-label {
+            font-size: 0.9rem;
+            opacity: 0.9;
+            margin-bottom: 8px;
+        }
+
+        .timer {
+            font-size: 2.5rem;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+            margin-bottom: 12px;
+        }
+
+        .subject-active {
+            font-size: 1.2rem;
+            font-weight: 600;
+        }
+
+        .schedule-list h2 {
+            font-size: 1.1rem;
+            margin-bottom: 12px;
+            color: var(--text-sec);
+        }
+
+        .item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 14px;
+            border-bottom: 1px solid #f1f3f5;
+        }
+
+        .item:last-child {
+            border-bottom: none;
+        }
+
+        .item-info h3 {
+            margin: 0 0 4px 0;
+            font-size: 1rem;
+        }
+
+        .item-info span {
+            font-size: 0.85rem;
+            color: var(--text-sec);
+        }
+
+        .item-time {
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5);
+            backdrop-filter: blur(4px);
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+
+        .modal.open { display: flex; }
+
+        .modal-content {
+            background: white;
+            padding: 24px;
+            border-radius: 20px;
+            width: 90%;
+            max-width: 400px;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+
+        textarea {
+            width: 100%;
+            height: 150px;
+            font-family: monospace;
+            padding: 10px;
+            border-radius: 10px;
+            border: 1px solid #ccc;
+            box-sizing: border-box;
+            margin: 10px 0;
+        }
+
+        .btn-save {
+            background: var(--accent);
+            color: white;
+            border: none;
+            width: 100%;
+            padding: 12px;
+            border-radius: 12px;
+            font-weight: 600;
+            cursor: pointer;
+        }
     </style>
 </head>
 <body>
-    <div class="card">
-        <h1>Расписание уроков</h1>
-        <p>Добавь сюда своё расписание!</p>
+
+    <div class="widget">
+        <div class="header">
+            <h1>Расписание</h1>
+            <button class="btn-edit" onclick="toggleModal(true)">Изм.</button>
+        </div>
+
+        <div class="status-card">
+            <div class="status-label" id="status-label">Загрузка...</div>
+            <div class="timer" id="timer">00:00</div>
+            <div class="subject-active" id="subject-name">--</div>
+        </div>
+
+        <div class="schedule-list" id="schedule-list">
+        </div>
     </div>
+
+    <div class="modal" id="modal">
+        <div class="modal-content">
+            <h3>Редактировать расписание</h3>
+            <p style="font-size: 0.85rem; color: var(--text-sec);">
+                Укажи предметы и время в формате JSON.
+            </p>
+            <textarea id="schedule-input"></textarea>
+            <button class="btn-save" onclick="saveSchedule()">Сохранить</button>
+        </div>
+    </div>
+
+    <script>
+        const defaultSchedule = [
+            { name: "Математика", start: "08:30", end: "09:15" },
+            { name: "Перемена", start: "09:15", end: "09:25" },
+            { name: "Физика", start: "09:25", end: "10:10" }
+        ];
+
+        let schedule = JSON.parse(localStorage.getItem('my_schedule')) || defaultSchedule;
+        document.getElementById('schedule-input').value = JSON.stringify(schedule, null, 2);
+
+        function toggleModal(show) {
+            document.getElementById('modal').classList.toggle('open', show);
+        }
+
+        function saveSchedule() {
+            try {
+                schedule = JSON.parse(document.getElementById('schedule-input').value);
+                localStorage.setItem('my_schedule', JSON.stringify(schedule));
+                toggleModal(false);
+                renderList();
+            } catch (e) {
+                alert("Ошибка в формате JSON! Проверь запятые и кавычки.");
+            }
+        }
+
+        function renderList() {
+            const list = document.getElementById('schedule-list');
+            list.innerHTML = '<h2>На сегодня</h2>';
+            schedule.forEach(item => {
+                list.innerHTML += `
+                    <div class="item">
+                        <div class="item-info">
+                            <h3>${item.name}</h3>
+                        </div>
+                        <div class="item-time">${item.start} — ${item.end}</div>
+                    </div>
+                `;
+            });
+        }
+
+        function updateTimer() {
+            const now = new Date();
+            const currentMinutes = now.getHours() * 60 + now.getMinutes();
+
+            let activeItem = null;
+            let nextItem = null;
+
+            for (let i = 0; i < schedule.length; i++) {
+                const item = schedule[i];
+                const [startH, startM] = item.start.split(':').map(Number);
+                const [endH, endM] = item.end.split(':').map(Number);
+                const startMinutes = startH * 60 + startM;
+                const endMinutes = endH * 60 + endM;
+
+                if (currentMinutes >= startMinutes && currentMinutes < endMinutes) {
+                    activeItem = item;
+                    nextItem = endMinutes;
+                    break;
+                }
+            }
+
+            if (activeItem) {
+                const targetTime = new Date();
+                const [endH, endM] = activeItem.end.split(':').map(Number);
+                targetTime.setHours(endH, endM, 0);
+
+                const diff = Math.max(0, targetTime - new Date());
+                const mins = Math.floor(diff / 60000);
+                const secs = Math.floor((diff % 60000) / 1000);
+
+                document.getElementById('status-label').textContent = activeItem.name === "Перемена" ? "Перемена до конца:" : "До конца урока:";
+                document.getElementById('subject-name').textContent = activeItem.name;
+                document.getElementById('timer').textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+            } else {
+                document.getElementById('status-label').textContent = "Учеба не идет";
+                document.getElementById('subject-name').textContent = "Отдыхай!";
+                document.getElementById('timer').textContent = "00:00";
+            }
+        }
+
+        renderList();
+        setInterval(updateTimer, 1000);
+        updateTimer();
+    </script>
 </body>
 </html>
